@@ -3,6 +3,62 @@
 **Last Updated**: 2026-01-05
 **API Status**: ✅ JSON:API CONFIRMÉ FONCTIONNEL
 
+## Local Dev (DDEV)
+
+```
+URL: https://cuveeprivee.ddev.site
+Docroot: drupal/app/web
+Config sync: drupal/app/config/sync
+```
+
+## Pattern: Supermetrics → Google Sheets
+
+**Use case**: Sessions GA4 + dépenses Meta/Google Ads (Amazon hors scope V1).
+
+**Principe**:
+- Supermetrics alimente des onglets Google Sheets (refresh quotidien).
+- n8n lit ces onglets et calcule les KPIs consolidés.
+- Timezone du fichier Google Sheets = **Europe/Paris** (aligné métier).
+
+**Onglets recommandés**:
+```
+daily_sessions   (GA4)
+daily_marketing  (Meta + Google Ads)
+```
+
+**Note client**:
+- Google Sheet existant avec onglets `OBJS`, `DAILY`, `CAC & ROAS`.
+- **Décision**: alimenter des onglets RAW, puis relier via formules (ne pas écrire directement dans les onglets client).
+
+**RAW tabs recommandés**:
+```
+raw_marketing   (Meta + Google Ads)
+raw_sessions    (GA4)
+raw_orders      (Drupal)
+```
+
+**Environnements**:
+- Tests sur **copie du Google Sheet client**
+- Production: application des mêmes configs après validation
+
+**Headers observés (BILAN_2026.xlsx)**:
+- `OBJS` (ligne 2): M, D, Date, Day/Month/Year (targets N-1/N-2), vs target, MoM, YoY
+- `CAC & ROAS` (ligne 4): Date, Google €, Facebook €, Bing €, Affiliation €, Total €, Agence Fees, New clients, CPA, Online orders, CPO, Online CA, ROAS, Online PM, ROI, COS
+- `DAILY` (ligne 5): Date + multiples segments (Acquis/Return/Recurr) par typologie produit, puis Total/Perf Site (PM, Sessions, CVR)
+
+**Colonnes formulées (ex. ligne 6)**:
+- `OBJS`: F, G, Q, R, S, U, V, W
+- `CAC & ROAS`: E, F, I, K, L, M, N, O, P, Q, R, S, U
+- `DAILY`: BF, BG, BN, BO, BP, BQ, BR, BS, BT, BU, BV, BW
+
+**Champs minimaux**:
+- `daily_sessions`: date, sessions, users, transactions, purchaseRevenue
+- `daily_marketing`: date, platform, spend, impressions, clicks, conversions
+
+**Schedule**:
+- Refresh Supermetrics: 10:00 (J-1 stable)
+- n8n daily_summary: 10:30–11:00
+
 ## Architecture Globale
 
 ```

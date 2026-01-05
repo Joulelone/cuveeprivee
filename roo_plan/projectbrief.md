@@ -18,8 +18,8 @@
 | CRM | HubSpot |
 | Emailing | Klaviyo |
 | Canaux vente | Site web, Amazon |
-| Ads | Meta Ads, Google Ads |
-| Analytics | Google Analytics (GA4) |
+| Ads | Meta Ads, Google Ads (via Supermetrics) |
+| Analytics | Google Analytics (GA4 via Supermetrics) |
 
 ## Les 3 Briefs
 
@@ -34,7 +34,7 @@
 **Objectif**: Dashboard automatisé CEO + Marketing
 
 **KPIs à suivre**:
-- CA consolidé (site + Amazon)
+- CA site (Amazon exclu du V1)
 - Nombre de commandes
 - CPA (Cost Per Acquisition)
 - ROAS (Return On Ad Spend)
@@ -116,7 +116,7 @@
 | Outil automation | **n8n Cloud** | Devs only, flexible, coût prévisible |
 | Plan n8n | **Starter (~20€/mois)** | ~2500 exécutions/mois (à monitorer) |
 | Source données Drupal | **API REST (JSON:API)** | Portable Shopify, natif D9, TLS+BasicAuth |
-| Source données Amazon | **Séparée (API SP ou CSV)** | Ne vient pas de Drupal |
+| Source données Amazon | **Hors scope V1** | Décision client |
 | Stockage intermédiaire | **Google Sheets** | Simple, accessible. Prévoir BigQuery si >500 lignes/jour |
 | Dashboards | **Looker Studio** | Gratuit, intégré Google |
 | CRM | HubSpot (existant) | |
@@ -127,7 +127,7 @@
 ```
 Sources séparées:
 ├── orders_drupal    (Drupal JSON:API) → commandes site
-├── orders_amazon    (Amazon SP-API/CSV) → commandes marketplace
+├── orders_amazon    (Amazon) → commandes marketplace **(hors scope V1)**
 ├── daily_marketing  (Meta + Google APIs) → dépenses pub
 ├── daily_sessions   (GA4 API) → trafic
 └── daily_summary    (calculé) → KPIs consolidés

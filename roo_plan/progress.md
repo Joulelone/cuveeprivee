@@ -29,9 +29,11 @@
 ### Drupal Local (tests)
 | Tâche | Status | Notes |
 |-------|--------|-------|
-| Préparer DDEV local | ⚪ Todo | Environnement de test |
-| Installer Drupal 9 + Commerce | ⚪ Todo | Local uniquement |
-| Activer JSON:API + basic_auth | ⚪ Todo | Reproduire prod |
+| Préparer DDEV local | ✅ Done | DDEV up, docroot app/web |
+| Installer Drupal 9 + Commerce | ✅ Done | Local uniquement |
+| Activer JSON:API + basic_auth | ✅ Done | Reproduire prod |
+| Config sync partagé | ✅ Done | drupal/app/config/sync |
+| User API local (api_n8n) | ✅ Done | Rôle api_reader (lecture) |
 | Créer produits fictifs | ⚪ Todo | Basés sur headers CSV |
 | Générer commandes fictives | ⚪ Todo | Pour tests n8n |
 
@@ -54,6 +56,17 @@
 | Créer Sheet structure | ⚪ Todo | 5 tables |
 | Créer projet Looker | ⚪ Todo | |
 
+### Supermetrics
+| Tâche | Status | Notes |
+|-------|--------|-------|
+| Accès Supermetrics | ✅ Done | Connexions client disponibles |
+| Config reports GA4/Meta/Google Ads | ⚪ Todo | Export vers Google Sheets |
+| Planifier refresh quotidien | ⚪ Todo | Après latence J-1 |
+| Mapper sur onglets existants | ⚪ Todo | OBJS, DAILY, CAC & ROAS |
+| Créer onglets RAW | ⚪ Todo | raw_marketing, raw_sessions, raw_orders |
+| Relier formules vers onglets client | ⚪ Todo | Sans écraser formules existantes |
+| Dupliquer Google Sheet client | ⚪ Todo | Tests sur copie avant prod |
+
 ---
 
 ## Phase 1: Brief 1 - Reporting
@@ -62,7 +75,7 @@
 | Tâche | Status | Notes |
 |-------|--------|-------|
 | Schéma données Drupal | ✅ Done | Basé sur API réelle |
-| Schéma données Amazon | ⚪ Todo | Source à clarifier |
+| Schéma données Amazon | ⏸️ Deferred | Hors scope V1 |
 | Schéma daily_marketing | ✅ Documented | |
 | Schéma daily_sessions | ✅ Documented | |
 | Schéma daily_summary | ✅ Documented | |
@@ -71,7 +84,7 @@
 | Tâche | Status | Notes |
 |-------|--------|-------|
 | Workflow sync orders_drupal | ⚪ Todo | Priorité 1 |
-| Workflow sync orders_amazon | ⚪ Todo | Après clarification source |
+| Workflow sync orders_amazon | ⏸️ Deferred | Hors scope V1 |
 | Workflow sync marketing | ⚪ Todo | Meta + Google en parallèle |
 | Workflow sync GA4 | ⚪ Todo | |
 | Workflow daily_summary | ⚪ Todo | |
@@ -113,7 +126,6 @@
 |------|------|--------|--------|
 | ~~Pas d'accès Drupal~~ | ~~Blocker~~ | ~~Resolved~~ | ✅ Accès reçu |
 | ~~JSON:API activé?~~ | ~~Risk~~ | ~~Resolved~~ | ✅ Confirmé |
-| Source Amazon | Risk | Workflow Amazon bloqué | ⏳ À clarifier |
 | Grille tarifaire B2B | Blocker | Brief 2 bloqué | ⏳ En attente client |
 | Accès Meta/Google Ads | Risk | Workflows marketing | ⏳ À obtenir |
 | Timezone business | Risk | Découpage dates | ✅ Europe/Paris |
@@ -127,7 +139,7 @@
 |------|----------|-----------|
 | 2025-01-05 | n8n Cloud (vs Make) | Devs only, flexible |
 | 2025-01-05 | API JSON:API directe | Pas de CSV intermédiaire, temps réel |
-| 2025-01-05 | Tables séparées Drupal/Amazon | Éviter double comptage |
+| 2025-01-05 | Tables séparées Drupal/Amazon | Éviter double comptage (si Amazon réactivé) |
 
 ---
 
@@ -153,8 +165,7 @@
 
 1. [ ] **Créer compte n8n Cloud** (Starter)
 2. [ ] **Créer user API Drupal** "api_n8n" avec permissions minimales
-3. [ ] **Préparer Drupal local** (DDEV + Commerce + JSON:API)
-4. [ ] **Créer produits/commandes fictives** (tests)
-5. [ ] **Créer Google Sheet** avec structure 5 tables
-6. [ ] **Créer premier workflow** sync orders_drupal (sur local)
-7. [ ] **Tester end-to-end** local avant prod
+3. [ ] **Créer produits/commandes fictives** (alignés CSV)
+4. [ ] **Créer Google Sheet** avec structure 5 tables
+5. [ ] **Créer premier workflow** sync orders_drupal (sur local)
+6. [ ] **Tester end-to-end** local avant prod

@@ -2,8 +2,8 @@
 
 ## Current Status
 
-**Phase**: Validation API terminée → préparation tests en local
-**Blockers**: Aucun critique (reste: créer user API dédié)
+**Phase**: Environnement local prêt → démarrage des tests fidèles au CSV
+**Blockers**: Aucun critique (reste: créer user API dédié en prod)
 **Last Updated**: 2026-01-05
 
 ---
@@ -18,12 +18,23 @@
 - ✅ **Sécurité OK** - données protégées (auth requise)
 - ✅ **CSV référence** fourni: `csv/export_all-order.csv` (55 colonnes, 33 lignes, date = 2026-01-01)
 - ✅ **Accès BO admin** reçu
+- ✅ **DDEV local démarré** (https://cuveeprivee.ddev.site)
+- ✅ **Drupal 9 local installé** (docroot: `app/web`)
+- ✅ **Commerce + JSON:API + basic_auth activés** en local
+- ✅ **Config sync partagé** (`drupal/app/config/sync`)
+- ✅ **User API local créé** (api_n8n, rôle api_reader)
+- ✅ **Accès Supermetrics reçu** (pour GA4 / Meta / Google Ads)
+- ✅ **Google Sheet client existant** avec onglets: OBJS, DAILY, CAC & ROAS
+- ✅ **XLSX client analysé** (`csv/BILAN_2026.xlsx`) pour headers/structure
 
 ### Points Validés
 - Clé primaire reporting: `order_uuid` (UUID) + stockage `order_number` + `order_id_internal`
 - Timezone business pour la date `placed`: **Europe/Paris**
 - Table `order_items`: **non requise en V1** (KPI core uniquement, ajout possible si Top produits demandé)
 - Approche: **tests en local d'abord**, aucune écriture en prod
+- Amazon: **hors scope V1** (validé avec cliente)
+- Supermetrics: **option A validée** → onglets RAW + formules vers `OBJS` / `DAILY` / `CAC & ROAS`
+- Tests Supermetrics/n8n: **sur copie du Google Sheet client**, puis déploiement prod après validation
 
 ---
 
@@ -50,6 +61,22 @@
 
 ---
 
+## Google Sheet Client (BILAN_2026.xlsx)
+
+Onglets pertinents:
+- **OBJS** (header ligne 2)
+- **CAC & ROAS** (header ligne 4)
+- **DAILY** (header ligne 5, multi-lignes de catégories en lignes 1–4)
+
+Constat:
+- Plusieurs colonnes sont **formulées** (notamment dans `CAC & ROAS` et `DAILY`).
+- Il faut décider si on **écrit directement** dans ces onglets ou si on **alimente des onglets RAW** puis on relie via formules.
+- Le tab `DAILY` implique un **découpage par typologie produit** (Adoption, Coffrets, etc.). Cela nécessite soit:
+  - un **mapping SKU → catégorie** + données `order_items`, ou
+  - un reporting V1 simplifié (sans granularité produit).
+Décision:
+- **Option A retenue**: on alimente des onglets **RAW**, les onglets `OBJS` / `DAILY` / `CAC & ROAS` restent en restitution.
+
 ## Plan Détaillé
 
 ### PHASE 0: Setup ✅ QUASI TERMINÉ
@@ -59,7 +86,7 @@
 - [x] Endpoint commerce_order accessible ✅
 - [x] Sécurité validée (auth requise) ✅
 - [ ] Créer user API dédié "api_n8n" (recommandé pour prod)
-- [ ] Préparer environnement local (DDEV + Drupal 9 + Commerce)
+- [x] Préparer environnement local (DDEV + Drupal 9 + Commerce)
 - [ ] Créer produits/commandes fictives pour tests JSON:API
 
 #### 0.2 n8n Cloud
@@ -81,7 +108,7 @@
 ┌─────────────────────────────────────────────────────────────┐
 │                    SOURCES SÉPARÉES                         │
 ├─────────────────────┬───────────────────────────────────────┤
-│  Drupal JSON:API    │        Amazon (à définir)             │
+│  Drupal JSON:API    │        Amazon (hors scope V1)         │
 │  → orders_drupal    │        → orders_amazon                │
 │  (VALIDÉ ✅)        │                                       │
 └──────────┬──────────┴──────────────┬────────────────────────┘
@@ -115,7 +142,7 @@
 
 ---
 
-**Table `orders_amazon`** (source: À définir avec client)
+**Table `orders_amazon`** (source: Hors scope V1)
 
 | Colonne | Type | Notes |
 |---------|------|-------|
@@ -155,8 +182,8 @@
 
 | KPI | Formule |
 |-----|---------|
-| revenue_total | revenue_drupal + revenue_amazon |
-| orders_total | orders_drupal + orders_amazon |
+| revenue_total | revenue_drupal (Amazon = 0 en V1) |
+| orders_total | orders_drupal (Amazon = 0 en V1) |
 | aov | revenue_total / orders_total |
 | cpa | total_spend / orders_total |
 | roas | revenue_total / total_spend |
@@ -181,7 +208,7 @@ Code Node (Transform)
 Google Sheets (Append to orders_drupal)
 ```
 
-**Workflow 2-5**: Marketing, GA4, Amazon, Summary (inchangés)
+**Workflow 2-5**: Marketing, GA4, Summary (inchangés)
 
 ---
 
@@ -192,7 +219,7 @@ Google Sheets (Append to orders_drupal)
 - [ ] Créer Google Sheet structure
 - [ ] Créer workflow sync orders_drupal
 - [ ] Tester avec API réelle
-- [ ] Clarifier source Amazon
+- [ ] (Hors scope V1) Amazon
 - [ ] Créer workflows marketing + GA4
 - [ ] Créer workflow daily_summary
 - [ ] Créer dashboards Looker Studio
@@ -217,7 +244,7 @@ Google Sheets (Append to orders_drupal)
 |---|----------|--------|
 | 1 | ~~JSON:API activé?~~ | ✅ Oui |
 | 2 | ~~Structure API commandes?~~ | ✅ Confirmée |
-| 3 | Source données Amazon? | ⏳ À clarifier |
+| 3 | Source données Amazon? | ✅ Hors scope V1 |
 | 4 | Accès Meta/Google Ads API? | ⏳ À obtenir |
 | 5 | Grille tarifaire B2B? | ⏳ À valider |
 | 6 | Timezone business pour `placed`? | ✅ Europe/Paris |
@@ -238,4 +265,8 @@ Google Sheets (Append to orders_drupal)
 - ✅ Timezone business: Europe/Paris
 - ✅ Décision: pas de table `order_items` en V1 (KPI core uniquement)
 - ✅ Décision: travailler en local avant toute action en prod
-- ➡️ Prochaine étape: Créer compte n8n + premier workflow
+- ✅ DDEV local démarré + Drupal 9 installé
+- ✅ Commerce + JSON:API + basic_auth activés (local)
+- ✅ Config sync partagé configuré (`drupal/app/config/sync`)
+- ✅ User API local créé (api_n8n / rôle api_reader)
+- ➡️ Prochaine étape: Créer produits/commandes fictives alignées CSV
