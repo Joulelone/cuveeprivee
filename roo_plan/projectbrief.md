@@ -14,7 +14,7 @@
 | Élément | Détail |
 |---------|--------|
 | CMS | Drupal 9 |
-| E-commerce | Drupal Commerce (probable) |
+| E-commerce | Drupal Commerce (confirmé via JSON:API commerce_order) |
 | CRM | HubSpot |
 | Emailing | Klaviyo |
 | Canaux vente | Site web, Amazon |
@@ -113,19 +113,35 @@
 
 | Décision | Choix | Justification |
 |----------|-------|---------------|
-| Outil automation | **n8n Cloud** | Devs only, volume illimité, flexible |
-| Source données Drupal | **API REST (JSON:API)** | Portable Shopify, natif D9 |
-| Stockage intermédiaire | Google Sheets | Simple, accessible client |
-| Dashboards | Looker Studio | Gratuit, intégré Google |
+| Outil automation | **n8n Cloud** | Devs only, flexible, coût prévisible |
+| Plan n8n | **Starter (~20€/mois)** | ~2500 exécutions/mois (à monitorer) |
+| Source données Drupal | **API REST (JSON:API)** | Portable Shopify, natif D9, TLS+BasicAuth |
+| Source données Amazon | **Séparée (API SP ou CSV)** | Ne vient pas de Drupal |
+| Stockage intermédiaire | **Google Sheets** | Simple, accessible. Prévoir BigQuery si >500 lignes/jour |
+| Dashboards | **Looker Studio** | Gratuit, intégré Google |
 | CRM | HubSpot (existant) | |
 | Emailing | Klaviyo (existant) | |
 
+## Architecture Données (Corrigée)
+
+```
+Sources séparées:
+├── orders_drupal    (Drupal JSON:API) → commandes site
+├── orders_amazon    (Amazon SP-API/CSV) → commandes marketplace
+├── daily_marketing  (Meta + Google APIs) → dépenses pub
+├── daily_sessions   (GA4 API) → trafic
+└── daily_summary    (calculé) → KPIs consolidés
+```
+
+**Note importante**: Les données Amazon et Drupal sont dans des tables distinctes pour éviter les doubles comptages et permettre l'analyse par canal.
+
 ## Contraintes
 
-- Pas d'accès Drupal pour l'instant (à venir)
+- Accès BO Drupal reçu; JSON:API accessible avec auth (user API dédié à créer)
 - Client non-technique (devs gèrent automations)
 - Migration possible vers Shopify à terme
 - Volume important (plusieurs centaines commandes/jour en pic)
+- APIs marketing ont latence 24-48h → données J-1 fiables à partir de 10:00
 
 ## Équipe
 

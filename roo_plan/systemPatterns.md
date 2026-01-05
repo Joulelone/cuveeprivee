@@ -1,25 +1,35 @@
 # System Patterns - Cuvée Privée
 
+**Last Updated**: 2026-01-05
+**API Status**: ✅ JSON:API CONFIRMÉ FONCTIONNEL
+
 ## Architecture Globale
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                              SOURCES DE DONNÉES                              │
-├─────────────────┬─────────────────┬─────────────────┬──────────────────────┤
-│   Drupal 9      │   Amazon        │   Marketing     │      Analytics       │
-│   Commerce      │   Seller        │   (Meta/Google) │      (GA4)           │
-│   (JSON:API)    │   (API/Export)  │   (APIs)        │      (API)           │
-└────────┬────────┴────────┬────────┴────────┬────────┴──────────┬───────────┘
-         │                 │                 │                   │
-         └─────────────────┴─────────────────┴───────────────────┘
-                                    │
-                                    ▼
+│                         SOURCES DE DONNÉES (SÉPARÉES)                        │
+├───────────────────┬───────────────────┬─────────────────┬───────────────────┤
+│    Drupal 9       │      Amazon       │    Marketing    │     Analytics     │
+│    Commerce       │      Seller       │   (Meta/Google) │       (GA4)       │
+│    (JSON:API)     │    (SP-API/CSV)   │      (APIs)     │       (API)       │
+├───────────────────┼───────────────────┼─────────────────┼───────────────────┤
+│  orders_drupal    │   orders_amazon   │ daily_marketing │  daily_sessions   │
+└─────────┬─────────┴─────────┬─────────┴────────┬────────┴─────────┬─────────┘
+          │                   │                  │                  │
+          └───────────────────┴──────────────────┴──────────────────┘
+                                       │
+                                       ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                              n8n CLOUD                                       │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐    │
-│  │   Workflow   │  │   Workflow   │  │   Workflow   │  │   Workflow   │    │
-│  │   Orders     │  │   Marketing  │  │   B2B Quote  │  │   Retention  │    │
-│  └──────────────┘  └──────────────┘  └──────────────┘  └──────────────┘    │
+│  │  Workflow 1  │  │  Workflow 2  │  │  Workflow 3  │  │  Workflow 4  │    │
+│  │ Drupal Orders│  │Amazon Orders │  │  Marketing   │  │     GA4      │    │
+│  └──────────────┘  └──────────────┘  │  (PARALLEL)  │  └──────────────┘    │
+│                                      └──────────────┘                       │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐                      │
+│  │  Workflow 5  │  │  Workflow 6  │  │  Workflow 7  │                      │
+│  │Daily Summary │  │  B2B Quote   │  │  Retention   │                      │
+│  └──────────────┘  └──────────────┘  └──────────────┘                      │
 └────────────────────────────────┬────────────────────────────────────────────┘
                                  │
          ┌───────────────────────┼───────────────────────┐
@@ -43,60 +53,167 @@
 
 ---
 
-## Pattern: Drupal REST API
+## Pattern: Drupal JSON:API (CONFIRMÉ ✅)
 
-### Endpoints JSON:API
+### Status Production
 
 ```
-Base URL: https://[domain]/jsonapi
+✅ URL: https://cuvee-privee.com/jsonapi
+✅ Endpoint commerce_order: ACCESSIBLE
+✅ Authentification: REQUISE (données vides si anonyme)
+✅ Structure: CONFIRMÉE (voir ci-dessous)
+```
 
-# Commandes
+### Endpoints Commerce (Testés)
+
+```
+Base URL: https://cuvee-privee.com/jsonapi
+
+# Commandes (TESTÉ ✅)
 GET /jsonapi/commerce_order/default
 GET /jsonapi/commerce_order/default/{uuid}
-GET /jsonapi/commerce_order/default?filter[state]=completed
 
 # Produits
 GET /jsonapi/commerce_product/default
 GET /jsonapi/commerce_product_variation/default
 
-# Utilisateurs
-GET /jsonapi/user/user
+# Order Items (lignes de commande)
+GET /jsonapi/commerce_order_item/default
 ```
 
-### Filtres JSON:API
+### Structure Réponse Confirmée
 
+```json
+{
+  "jsonapi": { "version": "1.0" },
+  "data": [
+    {
+      "type": "commerce_order--default",
+      "id": "8a7ad8ef-e694-4c8f-b31a-c7e9f58e2ee1",
+      "attributes": {
+        "drupal_internal__order_id": 1071,
+        "order_number": "33",
+        "state": "completed",
+        "mail": "client@example.com",
+        "total_price": {
+          "number": "100.000000",
+          "currency_code": "EUR",
+          "formatted": "100,00 €"
+        },
+        "total_paid": {
+          "number": "100.000000",
+          "currency_code": "EUR"
+        },
+        "placed": "2021-11-08T22:47:13+00:00",
+        "created": "2021-11-04T17:51:05+00:00",
+        "completed": "2021-11-08T22:47:13+00:00",
+        "checkout_step": "complete"
+      },
+      "relationships": {
+        "order_items": {
+          "data": [
+            {
+              "type": "commerce_order_item--carte_cadeau",
+              "id": "439bd9ee-a01c-4865-834d-aca3708f3e1f"
+            }
+          ]
+        },
+        "store_id": { "data": {...} },
+        "uid": { "data": {...} },
+        "billing_profile": { "data": {...} }
+      }
+    }
+  ],
+  "links": {
+    "self": { "href": "..." },
+    "next": { "href": "...?page[offset]=50" }
+  }
+}
 ```
-# Par date (commandes des dernières 24h)
-?filter[created][condition][path]=created
-&filter[created][condition][operator]=%3E
-&filter[created][condition][value]={timestamp}
 
-# Par état
+### Champs Utiles pour Reporting (Confirmés)
+
+| Champ | Path | Notes |
+|-------|------|-------|
+| order_uuid | `data.id` | Clé technique stable |
+| order_id_internal | `attributes.drupal_internal__order_id` | ID interne Drupal |
+| order_number | `attributes.order_number` | ID lisible |
+| date | `attributes.placed` | Convertir UTC → timezone business |
+| status | `attributes.state` | `completed` pour CA |
+| total_ttc | `attributes.total_price.number` | TTC |
+| total_paid | `attributes.total_paid.number` | Optionnel |
+| currency | `attributes.total_price.currency_code` | EUR |
+| items_count | `relationships.order_items.data.length` | |
+| customer_email | `attributes.mail` | PII (éviter ou hasher) |
+
+**Décisions validées**:
+- Timezone business pour `placed`: **Europe/Paris**
+- Table `order_items`: **non requise en V1** (KPI core uniquement)
+- Approche: **tests en local avant toute action en prod**
+
+### Syntaxe Filtres JSON:API (Complète)
+
+```bash
+# ATTENTION: La syntaxe JSON:API est stricte
+
+# ❌ INCORRECT (simplifié, ne fonctionne pas toujours)
 ?filter[state]=completed
+
+# ✅ CORRECT (syntaxe complète)
+?filter[state-filter][condition][path]=state
+&filter[state-filter][condition][value]=completed
+
+# Filtre par date (commandes après une date)
+?filter[date-filter][condition][path]=placed
+&filter[date-filter][condition][operator]=%3E
+&filter[date-filter][condition][value]=2025-01-04T00:00:00
+
+# Combiner plusieurs filtres (AND)
+?filter[state-filter][condition][path]=state
+&filter[state-filter][condition][value]=completed
+&filter[date-filter][condition][path]=placed
+&filter[date-filter][condition][operator]=%3E%3D
+&filter[date-filter][condition][value]=2025-01-04
+
+# Opérateurs disponibles
+# = (égal, défaut)
+# <> (différent)
+# > %3E (supérieur)
+# >= %3E%3D (supérieur ou égal)
+# < %3C (inférieur)
+# <= %3C%3D (inférieur ou égal)
+# IN (dans une liste)
+# NOT IN
+# CONTAINS
+# STARTS_WITH
+# ENDS_WITH
 
 # Pagination
 ?page[limit]=50
 &page[offset]=0
 
-# Include relations
+# Include relations (order_items avec leurs produits)
 ?include=order_items,order_items.purchased_entity
+
+# Champs spécifiques (réduire payload)
+?fields[commerce_order--default]=order_number,state,total_price,placed,mail
 ```
 
-### Authentification
+### Exemple Requête Complète
 
-```http
-# Basic Auth
-Authorization: Basic base64(username:password)
-
-# Headers requis
-Accept: application/vnd.api+json
-Content-Type: application/vnd.api+json
+```bash
+# Commandes completed depuis hier avec order_items
+curl -X GET \
+  'https://cuveeprivee.com/jsonapi/commerce_order/default?filter[state-filter][condition][path]=state&filter[state-filter][condition][value]=completed&filter[date-filter][condition][path]=placed&filter[date-filter][condition][operator]=%3E%3D&filter[date-filter][condition][value]=2025-01-04T00:00:00&include=order_items&page[limit]=50' \
+  -H 'Accept: application/vnd.api+json' \
+  -H 'Authorization: Basic base64_encoded_credentials'
 ```
 
 ### Exemple Réponse
 
 ```json
 {
+  "jsonapi": { "version": "1.0", "meta": { "links": { "self": { "href": "http://jsonapi.org/format/1.0/" } } } },
   "data": [
     {
       "type": "commerce_order--default",
@@ -106,31 +223,108 @@ Content-Type: application/vnd.api+json
         "state": "completed",
         "total_price": {
           "number": "89.00",
-          "currency_code": "EUR"
+          "currency_code": "EUR",
+          "formatted": "89,00 €"
         },
         "created": "2025-01-05T10:30:00+00:00",
-        "placed": "2025-01-05T10:35:00+00:00"
+        "placed": "2025-01-05T10:35:00+00:00",
+        "mail": "client@example.com"
       },
       "relationships": {
         "order_items": {
           "data": [
-            { "type": "commerce_order_item--default", "id": "..." }
+            { "type": "commerce_order_item--default", "id": "item-uuid-1" }
           ]
         }
       }
     }
   ],
+  "included": [
+    {
+      "type": "commerce_order_item--default",
+      "id": "item-uuid-1",
+      "attributes": {
+        "quantity": "2",
+        "unit_price": { "number": "44.50", "currency_code": "EUR" },
+        "total_price": { "number": "89.00", "currency_code": "EUR" }
+      }
+    }
+  ],
   "links": {
+    "self": { "href": "..." },
     "next": { "href": "...?page[offset]=50" }
+  },
+  "meta": {
+    "count": 127
   }
 }
 ```
 
 ---
 
+## Pattern: Sécurité API Drupal
+
+### Authentification
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    SÉCURITÉ OBLIGATOIRE                         │
+├─────────────────────────────────────────────────────────────────┤
+│ 1. HTTPS obligatoire (TLS 1.2+)                                 │
+│ 2. Basic Auth OU OAuth2 (jamais en clair)                       │
+│ 3. User dédié avec permissions minimales (lecture seule)        │
+│ 4. IP Whitelist si possible (n8n Cloud IPs)                     │
+│ 5. Rate limiting côté Drupal                                    │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Configuration Drupal Recommandée
+
+```yaml
+# /admin/config/services/jsonapi
+# Activer "Read-only mode" si possible
+
+# Permissions user API (/admin/people/permissions)
+# - View published content
+# - View any commerce_order
+# - Access JSON:API
+
+# NE PAS donner:
+# - Administer content
+# - Create/Edit/Delete orders
+# - Access administration pages
+```
+
+### Headers Authentification
+
+```http
+# Basic Auth (simple mais moins sécurisé)
+Authorization: Basic dXNlcm5hbWU6cGFzc3dvcmQ=
+
+# Headers requis
+Accept: application/vnd.api+json
+Content-Type: application/vnd.api+json
+
+# Optionnel mais recommandé
+X-Request-ID: unique-request-id
+```
+
+### IP Whitelist n8n Cloud
+
+```
+# n8n Cloud utilise des IPs dynamiques
+# Option 1: Pas de whitelist (moins sécurisé)
+# Option 2: Utiliser n8n self-hosted avec IP fixe
+# Option 3: VPN/Tunnel entre n8n et Drupal
+
+# À confirmer avec n8n support pour IPs actuelles
+```
+
+---
+
 ## Pattern: n8n Workflows
 
-### Structure Standard Workflow
+### Structure Standard
 
 ```
 ┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
@@ -138,6 +332,33 @@ Content-Type: application/vnd.api+json
 │  (Schedule/ │     │   (HTTP/    │     │   (Code/    │     │  (Sheets/   │
 │   Webhook)  │     │    API)     │     │   Set)      │     │   Email)    │
 └─────────────┘     └─────────────┘     └─────────────┘     └─────────────┘
+```
+
+### Pattern: Branches Parallèles (Marketing)
+
+```
+                    ┌─────────────┐
+                    │  Schedule   │
+                    │   Trigger   │
+                    └──────┬──────┘
+                           │
+              ┌────────────┴────────────┐
+              ▼                         ▼
+       ┌─────────────┐           ┌─────────────┐
+       │  Meta Ads   │           │ Google Ads  │
+       │    API      │           │    API      │
+       └──────┬──────┘           └──────┬──────┘
+              │                         │
+              └────────────┬────────────┘
+                           ▼
+                    ┌─────────────┐
+                    │    Merge    │
+                    │    Node     │
+                    └──────┬──────┘
+                           ▼
+                    ┌─────────────┐
+                    │   Sheets    │
+                    └─────────────┘
 ```
 
 ### Error Handling Pattern
@@ -155,15 +376,19 @@ Content-Type: application/vnd.api+json
        ▼
 ┌─────────────┐     ┌─────────────┐
 │    Catch    │────►│   Notify    │ (Slack/Email)
-└─────────────┘     └─────────────┘
+└─────────────┘     │   + Log     │
+                    └─────────────┘
 ```
 
-### Pagination Pattern (Drupal)
+### Pagination Pattern (Drupal JSON:API)
 
 ```javascript
 // Code node pour gérer pagination JSON:API
+const baseUrl = 'https://cuveeprivee.com/jsonapi/commerce_order/default';
+const auth = 'Basic ' + Buffer.from('user:pass').toString('base64');
+
 let allOrders = [];
-let nextUrl = $input.first().json.url;
+let nextUrl = baseUrl + '?filter[state-filter][condition][path]=state&filter[state-filter][condition][value]=completed&page[limit]=50';
 
 while (nextUrl) {
   const response = await $http.request({
@@ -171,15 +396,27 @@ while (nextUrl) {
     url: nextUrl,
     headers: {
       'Accept': 'application/vnd.api+json',
-      'Authorization': 'Basic ' + btoa('user:pass')
+      'Authorization': auth
     }
   });
 
-  allOrders = allOrders.concat(response.data);
-  nextUrl = response.links?.next?.href || null;
+  allOrders = allOrders.concat(response.data.data);
+
+  // JSON:API pagination
+  nextUrl = response.data.links?.next?.href || null;
 }
 
-return allOrders.map(order => ({ json: order }));
+// Transform pour Google Sheets
+return allOrders.map(order => ({
+  json: {
+    date: order.attributes.placed.split('T')[0],
+    order_id: order.attributes.order_number,
+    total_ttc: parseFloat(order.attributes.total_price.number),
+    total_ht: parseFloat(order.attributes.total_price.number) / 1.20,
+    status: order.attributes.state,
+    customer_email: order.attributes.mail
+  }
+}));
 ```
 
 ---
@@ -192,21 +429,21 @@ return allOrders.map(order => ({ json: order }));
 [Project]_[Environment]_[Type]
 
 Exemples:
-- CuveePrivee_Prod_DailyOrders
-- CuveePrivee_Prod_DailyMarketing
-- CuveePrivee_Dev_TestData
+- CuveePrivee_Prod_Reporting  (workbook principal)
+- CuveePrivee_Dev_TestData    (tests)
 ```
 
-### Sheet Tabs Structure
+### Sheet Tabs Structure (Corrigé)
 
 ```
 Workbook: CuveePrivee_Reporting
-├── Tab: daily_orders (raw data)
-├── Tab: daily_marketing (raw data)
-├── Tab: daily_sessions (raw data)
-├── Tab: daily_summary (calculated)
-├── Tab: config (lookup tables, settings)
-└── Tab: logs (workflow execution logs)
+├── Tab: orders_drupal    (commandes site)
+├── Tab: orders_amazon    (commandes marketplace)
+├── Tab: daily_marketing  (spend Meta + Google)
+├── Tab: daily_sessions   (GA4)
+├── Tab: daily_summary    (KPIs calculés)
+├── Tab: config           (lookup tables, TVA, etc.)
+└── Tab: logs             (workflow execution logs)
 ```
 
 ### Data Validation
@@ -214,128 +451,99 @@ Workbook: CuveePrivee_Reporting
 ```
 # Chaque table a une ligne header (row 1)
 # Données commencent row 2
-# Format dates: YYYY-MM-DD
+# Format dates: YYYY-MM-DD (ISO 8601)
 # Format montants: nombre décimal (pas de symbole €)
-# IDs: toujours string
+# IDs: toujours string (pour préserver les zeros)
+# Pas de formules dans les tabs raw data
 ```
 
 ---
 
 ## Pattern: Calcul KPIs
 
-### Formules Clés
+### Formules Clés (Corrigées)
 
 ```javascript
-// CPA (Cost Per Acquisition)
-const cpa = total_spend / total_orders;
+// ⚠️ IMPORTANT: Séparer sources avant calcul
 
-// ROAS (Return On Ad Spend)
-const roas = total_revenue / total_spend;
+// Revenue par source
+const revenue_drupal = orders_drupal
+  .filter(o => o.status === 'completed')
+  .reduce((sum, o) => sum + o.total_ttc, 0);
 
-// COS (Cost Of Sale) - inverse du ROAS
-const cos = total_spend / total_revenue;
+const revenue_amazon = orders_amazon
+  .filter(o => o.status === 'Shipped')
+  .reduce((sum, o) => sum + o.total_ttc, 0);
 
-// AOV (Average Order Value)
-const aov = total_revenue / total_orders;
+// Revenue total
+const revenue_total = revenue_drupal + revenue_amazon;
 
-// Conversion Rate
-const cvr = total_orders / total_sessions;
+// Orders par source
+const orders_drupal_count = orders_drupal.filter(o => o.status === 'completed').length;
+const orders_amazon_count = orders_amazon.filter(o => o.status === 'Shipped').length;
+const orders_total = orders_drupal_count + orders_amazon_count;
+
+// KPIs
+const aov = orders_total > 0 ? revenue_total / orders_total : 0;
+const cpa = orders_total > 0 ? total_spend / orders_total : 0;
+const roas = total_spend > 0 ? revenue_total / total_spend : 0;
+const cos = revenue_total > 0 ? total_spend / revenue_total : 0;
+const cvr = sessions > 0 ? orders_total / sessions : 0;
 ```
 
 ### Agrégation Temporelle
 
 ```javascript
-// Daily → groupBy date
-// Weekly → groupBy ISO week
+// Daily → groupBy YYYY-MM-DD
+// Weekly → groupBy ISO week (YYYY-Www)
 // Monthly → groupBy YYYY-MM
 
-const dailySummary = orders.reduce((acc, order) => {
-  const date = order.placed.split('T')[0];
-  if (!acc[date]) {
-    acc[date] = { revenue: 0, count: 0 };
-  }
-  acc[date].revenue += parseFloat(order.total_price.number);
-  acc[date].count += 1;
-  return acc;
-}, {});
+const groupByDate = (orders) => {
+  return orders.reduce((acc, order) => {
+    const date = order.date; // Already YYYY-MM-DD
+    if (!acc[date]) {
+      acc[date] = { revenue: 0, count: 0 };
+    }
+    acc[date].revenue += order.total_ttc;
+    acc[date].count += 1;
+    return acc;
+  }, {});
+};
 ```
 
 ---
 
-## Pattern: Email Templates
-
-### Structure Recommandée
-
-```html
-<!-- Header -->
-<table>
-  <tr><td>Logo</td></tr>
-</table>
-
-<!-- Hero -->
-<table>
-  <tr><td>Titre principal</td></tr>
-  <tr><td>Sous-titre / Contexte</td></tr>
-</table>
-
-<!-- Content -->
-<table>
-  <tr><td>Corps du message</td></tr>
-</table>
-
-<!-- CTA -->
-<table>
-  <tr><td><a href="{{cta_url}}">Bouton Action</a></td></tr>
-</table>
-
-<!-- Footer -->
-<table>
-  <tr><td>Mentions légales + Unsubscribe</td></tr>
-</table>
-```
-
-### Variables Dynamiques
-
-```
-{{first_name}} - Prénom client
-{{order_number}} - Numéro commande
-{{products}} - Liste produits
-{{promo_code}} - Code promo
-{{cta_url}} - URL action
-{{expiry_date}} - Date expiration offre
-```
-
----
-
-## Pattern: Sécurité
-
-### Credentials Storage
-
-```
-# n8n Cloud credentials
-- Drupal API: HTTP Header Auth (Basic)
-- Google: OAuth2 (managed by n8n)
-- HubSpot: API Key ou OAuth2
-- Klaviyo: Private API Key
-
-# JAMAIS dans le code:
-- Mots de passe en clair
-- API keys hardcodées
-- Tokens dans les URLs
-```
-
-### Rate Limiting
+## Pattern: Rate Limiting
 
 ```javascript
-// Drupal: pas de limite stricte, mais respecter
-// ~100 requêtes/minute recommandé
+// ⚠️ À CONFIRMER avec documentation officielle
 
-// Meta API: 200 calls/hour/user
-// Google Ads API: 10,000 operations/day
+// Drupal: pas de limite native, mais recommandé
+// ~100 requêtes/minute pour éviter surcharge serveur
+
+// Meta Marketing API (à confirmer)
+// Environ 200 calls/hour/user
+
+// Google Ads API (à confirmer)
+// ~10,000 operations/day/account
+
+// Amazon SP-API (à confirmer)
+// Rate limits varient par endpoint
 
 // Pattern: exponential backoff
-const delay = Math.pow(2, retryCount) * 1000;
-await sleep(delay);
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function fetchWithRetry(url, options, maxRetries = 3) {
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      return await fetch(url, options);
+    } catch (error) {
+      if (i === maxRetries - 1) throw error;
+      const delay = Math.pow(2, i) * 1000; // 1s, 2s, 4s
+      await sleep(delay);
+    }
+  }
+}
 ```
 
 ---
@@ -346,11 +554,14 @@ await sleep(delay);
 
 ```json
 {
-  "timestamp": "2025-01-05T08:00:00Z",
-  "workflow": "sync_orders",
-  "status": "success|error",
-  "records_processed": 45,
+  "timestamp": "2025-01-05T11:00:00Z",
+  "workflow": "sync_orders_drupal",
+  "status": "success",
+  "source": "drupal",
+  "records_fetched": 45,
+  "records_written": 45,
   "duration_ms": 3200,
+  "date_range": "2025-01-04",
   "error_message": null
 }
 ```
@@ -358,14 +569,64 @@ await sleep(delay);
 ### Alerting Rules
 
 ```
-# Critical (immédiat)
+# Critical (notification immédiate)
 - Workflow failed
-- API authentication error
+- API authentication error (401/403)
+- 0 records when expected (weekday)
 
 # Warning (batch quotidien)
-- 0 orders synced (anormal en période normale)
 - Duration > 5min
+- Fewer records than usual (< 50% de la moyenne)
 
 # Info (log seulement)
 - Workflow completed successfully
+- Pagination used (multiple pages)
+```
+
+---
+
+## Checklist: JSON:API Enablement Drupal 9
+
+```markdown
+## Prérequis Drupal
+
+- [ ] Drupal 9.x installé
+- [ ] Drupal Commerce installé et configuré
+- [ ] HTTPS activé (certificat valide)
+
+## Configuration Modules
+
+- [ ] Activer module `jsonapi` (core)
+- [ ] Activer module `serialization` (core)
+- [ ] Activer module `basic_auth` (core)
+
+## Configuration Sécurité
+
+- [ ] Créer user dédié "api_reporting"
+- [ ] Créer rôle "API Reader" avec permissions:
+  - [ ] View any commerce_order
+  - [ ] View published content
+  - [ ] Access JSON:API
+- [ ] Assigner rôle à user api_reporting
+- [ ] Tester accès: `curl -u api_reporting:password https://site/jsonapi`
+
+## Configuration Réseau
+
+- [ ] Vérifier que /jsonapi est accessible
+- [ ] Configurer CORS si nécessaire
+- [ ] Whitelist IPs n8n si firewall
+
+## Tests
+
+- [ ] GET /jsonapi → retourne index des ressources
+- [ ] GET /jsonapi/commerce_order/default → retourne commandes
+- [ ] Filtrage par date fonctionne
+- [ ] Pagination fonctionne (>50 commandes)
+- [ ] Include order_items fonctionne
+
+## Documentation
+
+- [ ] Noter URL base API
+- [ ] Noter credentials (stockés en sécurité)
+- [ ] Documenter structure réponse spécifique au site
 ```

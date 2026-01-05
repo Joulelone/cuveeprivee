@@ -2,278 +2,240 @@
 
 ## Current Status
 
-**Phase**: Préparation / Setup environnement local
-**Blockers**: En attente accès Drupal client
-**Workaround**: Setup Drupal 9 local avec données fictives
+**Phase**: Validation API terminée → préparation tests en local
+**Blockers**: Aucun critique (reste: créer user API dédié)
+**Last Updated**: 2026-01-05
+
+---
+
+## 🎯 Contexte Actuel
+
+### Validations Complétées
+- ✅ **JSON:API activé** sur https://cuvee-privee.com/jsonapi
+- ✅ **Endpoint commerce_order** accessible avec auth
+- ✅ **Extrait réel obtenu** avec `include=order_items,order_items.purchased_entity`
+- ✅ **Champ `state`** existe (completed, canceled, etc.)
+- ✅ **Sécurité OK** - données protégées (auth requise)
+- ✅ **CSV référence** fourni: `csv/export_all-order.csv` (55 colonnes, 33 lignes, date = 2026-01-01)
+- ✅ **Accès BO admin** reçu
+
+### Points Validés
+- Clé primaire reporting: `order_uuid` (UUID) + stockage `order_number` + `order_id_internal`
+- Timezone business pour la date `placed`: **Europe/Paris**
+- Table `order_items`: **non requise en V1** (KPI core uniquement, ajout possible si Top produits demandé)
+- Approche: **tests en local d'abord**, aucune écriture en prod
+
+---
+
+## Structure API Confirmée (JSON:API)
+
+```json
+{
+  "type": "commerce_order--default",
+  "id": "<uuid>",
+  "attributes": {
+    "drupal_internal__order_id": 1071,
+    "order_number": "33",
+    "state": "completed",
+    "total_price": { "number": "100.000000", "currency_code": "EUR" },
+    "total_paid": { "number": "100.000000", "currency_code": "EUR" },
+    "mail": "client@example.com",
+    "placed": "2021-11-08T22:47:13+00:00"
+  },
+  "relationships": {
+    "order_items": { "data": [...] }
+  }
+}
+```
 
 ---
 
 ## Plan Détaillé
 
-### PHASE 0: Setup Environnement (En cours)
+### PHASE 0: Setup ✅ QUASI TERMINÉ
 
-#### 0.1 Drupal Local
-- [ ] Installer DDEV (Docker)
-- [ ] Créer projet Drupal 9
-- [ ] Installer Drupal Commerce
-- [ ] Activer JSON:API + Basic Auth
-- [ ] Générer données fictives (commandes, produits)
+#### 0.1 Drupal
+- [x] JSON:API activé sur site client ✅
+- [x] Endpoint commerce_order accessible ✅
+- [x] Sécurité validée (auth requise) ✅
+- [ ] Créer user API dédié "api_n8n" (recommandé pour prod)
+- [ ] Préparer environnement local (DDEV + Drupal 9 + Commerce)
+- [ ] Créer produits/commandes fictives pour tests JSON:API
 
 #### 0.2 n8n Cloud
 - [ ] Créer compte n8n Cloud (Starter ~20€/mois)
+- [ ] Configurer credentials Drupal (Basic Auth)
 - [ ] Configurer credentials Google (Sheets, Analytics)
-- [ ] Configurer connection HTTP pour Drupal local
 
 #### 0.3 Google Workspace
 - [ ] Créer Google Sheet destination (structure KPIs)
-- [ ] Créer projet Looker Studio vide
-
-**Durée estimée Phase 0**: 2-3h
+- [ ] Créer projet Looker Studio
 
 ---
 
 ### PHASE 1: Brief 1 - Reporting Automatisé
 
-#### 1.1 Schéma de Données
+#### 1.1 Architecture Sources de Données
 
-**Table `daily_orders`** (source: Drupal)
-| Colonne | Type | Source |
-|---------|------|--------|
-| date | DATE | commerce_order.placed |
-| order_id | STRING | commerce_order.order_number |
-| revenue_ht | DECIMAL | commerce_order.total_price |
-| revenue_ttc | DECIMAL | calculé |
-| channel | STRING | site / amazon |
-| product_type | STRING | commerce_product.type |
-| quantity | INT | commerce_order_item.quantity |
-| coupon | STRING | commerce_order.coupons |
-| status | STRING | commerce_order.state |
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    SOURCES SÉPARÉES                         │
+├─────────────────────┬───────────────────────────────────────┤
+│  Drupal JSON:API    │        Amazon (à définir)             │
+│  → orders_drupal    │        → orders_amazon                │
+│  (VALIDÉ ✅)        │                                       │
+└──────────┬──────────┴──────────────┬────────────────────────┘
+           │                         │
+           └────────────┬────────────┘
+                        ▼
+┌─────────────────────────────────────────────────────────────┐
+│   daily_marketing   │   daily_sessions   │   daily_summary  │
+│   (Meta + Google)   │   (GA4)            │   (fusion KPIs)  │
+└─────────────────────┴────────────────────┴──────────────────┘
+```
 
-**Table `daily_marketing`** (source: Supermetrics ou APIs)
-| Colonne | Type | Source |
-|---------|------|--------|
+#### 1.2 Schéma de Données
+
+**Table `orders_drupal`** (source: Drupal JSON:API - CONFIRMÉ)
+
+| Colonne | Type | Source API | Notes |
+|---------|------|------------|-------|
+| order_uuid | STRING | `data.id` | Clé technique stable |
+| order_id_internal | INT | `attributes.drupal_internal__order_id` | ID interne Drupal |
+| order_number | STRING | `attributes.order_number` | ID lisible |
+| date | DATE | dérivé de `attributes.placed` | UTC → timezone business |
+| total_ttc | DECIMAL | `attributes.total_price.number` | TTC |
+| total_paid | DECIMAL | `attributes.total_paid.number` | Montant payé |
+| currency | STRING | `attributes.total_price.currency_code` | EUR |
+| status | STRING | `attributes.state` | **completed**, canceled, etc. |
+| items_count | INT | `relationships.order_items.data.length` | |
+| customer_email | STRING | `attributes.mail` | PII (optionnel / à hasher) |
+
+**Statuts CA**: `completed` uniquement
+
+---
+
+**Table `orders_amazon`** (source: À définir avec client)
+
+| Colonne | Type | Notes |
+|---------|------|-------|
 | date | DATE | |
-| platform | STRING | meta / google |
-| spend | DECIMAL | |
-| impressions | INT | |
-| clicks | INT | |
-| conversions | INT | |
+| order_id | STRING | PK |
+| total_ttc | DECIMAL | |
+| status | STRING | Shipped = CA |
 
-**Table `daily_sessions`** (source: GA4)
-| Colonne | Type | Source |
-|---------|------|--------|
-| date | DATE | |
-| sessions | INT | |
-| users | INT | |
-| conversion_rate | DECIMAL | |
+---
+
+**Table `daily_marketing`** (Meta + Google Ads)
+
+| Colonne | Type |
+|---------|------|
+| date | DATE |
+| platform | STRING |
+| spend | DECIMAL |
+| impressions | INT |
+| clicks | INT |
+| conversions | INT |
+
+---
+
+**Table `daily_sessions`** (GA4)
+
+| Colonne | Type |
+|---------|------|
+| date | DATE |
+| sessions | INT |
+| users | INT |
+| transactions | INT |
+| revenue_ga | DECIMAL |
+
+---
 
 **Table `daily_summary`** (calculée)
-| Colonne | Formule |
-|---------|---------|
-| date | |
-| total_revenue | SUM(daily_orders.revenue_ttc) |
-| total_orders | COUNT(daily_orders) |
-| aov | total_revenue / total_orders |
-| total_spend | SUM(daily_marketing.spend) |
-| cpa | total_spend / total_orders |
-| roas | total_revenue / total_spend |
-| cos | total_spend / total_revenue |
 
-#### 1.2 Workflows n8n
+| KPI | Formule |
+|-----|---------|
+| revenue_total | revenue_drupal + revenue_amazon |
+| orders_total | orders_drupal + orders_amazon |
+| aov | revenue_total / orders_total |
+| cpa | total_spend / orders_total |
+| roas | revenue_total / total_spend |
+| cvr | orders_total / sessions |
 
-**Workflow 1: Sync Drupal Orders**
-```
-Schedule (06:00) → HTTP (Drupal API) → Transform → Google Sheets (daily_orders)
-```
+---
 
-**Workflow 2: Sync Marketing Data**
-```
-Schedule (07:00) → HTTP (Meta API) → Transform → Sheets
-                 → HTTP (Google Ads API) → Transform → Sheets
-```
+#### 1.3 Workflows n8n
 
-**Workflow 3: Sync GA4**
+**Workflow 1: Sync Drupal Orders** (06:00)
 ```
-Schedule (07:30) → Google Analytics Node → Transform → Sheets
-```
-
-**Workflow 4: Daily Summary**
-```
-Schedule (08:00) → Read Sheets (all tables) → Calculate KPIs → Write Summary
+Schedule (06:00 daily)
+    ↓
+HTTP Request (Drupal JSON:API)
+    - GET /jsonapi/commerce_order/default
+    - Filter: placed >= yesterday, state = completed
+    - Auth: Basic Auth (user api_n8n)
+    - Pagination: loop until no next link
+    ↓
+Code Node (Transform)
+    ↓
+Google Sheets (Append to orders_drupal)
 ```
 
-#### 1.3 Dashboards Looker Studio
+**Workflow 2-5**: Marketing, GA4, Amazon, Summary (inchangés)
 
-**Dashboard CEO**
-- KPIs cards: CA jour, CA MTD, Commandes, AOV
-- Graphique évolution CA (30 jours)
-- Comparaison vs période précédente
-- Top produits
-
-**Dashboard Marketing**
-- Spend par plateforme
-- CPA par canal
-- ROAS par plateforme
-- Funnel: Sessions → Conversions
-- Tableau détaillé campagnes
+---
 
 #### 1.4 Tâches Brief 1
 
-- [ ] 1.1.1 Créer Google Sheet avec structure tables
-- [ ] 1.1.2 Configurer credentials Drupal dans n8n
-- [ ] 1.1.3 Créer workflow sync orders (Drupal local)
-- [ ] 1.1.4 Tester avec données fictives
-- [ ] 1.2.1 Définir source données marketing (APIs ou Supermetrics?)
-- [ ] 1.2.2 Créer workflow sync marketing
-- [ ] 1.2.3 Créer workflow sync GA4
-- [ ] 1.2.4 Créer workflow calcul summary
-- [ ] 1.3.1 Créer dashboard CEO Looker
-- [ ] 1.3.2 Créer dashboard Marketing Looker
-- [ ] 1.4.1 Documenter architecture
-- [ ] 1.4.2 Tester end-to-end avec données fictives
+- [ ] Créer compte n8n Cloud
+- [ ] Créer user API Drupal "api_n8n"
+- [ ] Créer Google Sheet structure
+- [ ] Créer workflow sync orders_drupal
+- [ ] Tester avec API réelle
+- [ ] Clarifier source Amazon
+- [ ] Créer workflows marketing + GA4
+- [ ] Créer workflow daily_summary
+- [ ] Créer dashboards Looker Studio
 
 ---
 
 ### PHASE 2: Brief 2 - Devis B2B
 
-#### 2.1 Grille Tarifaire (à valider avec client)
-
-**Prix unitaire par type**
-| Standing | Vin | Champagne | Sans alcool |
-|----------|-----|-----------|-------------|
-| Accessible | 25€ | 35€ | 20€ |
-| Best Seller | 45€ | 60€ | 30€ |
-| Premium | 75€ | 100€ | 50€ |
-
-**Remises volume**
-| Quantité | Remise |
-|----------|--------|
-| 10-49 | 5% |
-| 50-99 | 10% |
-| 100-249 | 15% |
-| 250+ | 20% |
-
-**Options**
-| Option | Prix unitaire |
-|--------|---------------|
-| Personnalisation étiquette | +5€ |
-| Carte message | +2€ |
-| Coffret premium | +8€ |
-
-**Livraison**
-| Type | Prix |
-|------|------|
-| Groupée | Gratuit > 500€, sinon 15€ |
-| Individuelle | 8€/unité |
-
-#### 2.2 Workflow Devis
-
-```
-Typeform (soumission)
-    ↓
-n8n Webhook
-    ↓
-Calculate Price (Code node)
-    ↓
-┌───────────────────┬─────────────────────┐
-↓                   ↓                     ↓
-Generate PDF    Send Email           Save to HubSpot
-(optionnel)     (Estimation)         (Deal + Contact)
-```
-
-#### 2.3 Tâches Brief 2
-
-- [ ] 2.1.1 Valider grille tarifaire avec client
-- [ ] 2.1.2 Créer formulaire Typeform
-- [ ] 2.2.1 Créer workflow n8n calcul prix
-- [ ] 2.2.2 Créer template email estimation
-- [ ] 2.2.3 Intégrer HubSpot (création contact/deal)
-- [ ] 2.3.1 Tester parcours complet
-- [ ] 2.3.2 Documenter règles pricing
+(Inchangé - en attente grille tarifaire client)
 
 ---
 
 ### PHASE 3: Brief 3 - Rétention
 
-#### 3.1 Parcours Cross-sell
-
-**Trigger**: J+30 après commande box
-**Données nécessaires**:
-- Email client
-- Produits de la box reçue
-- Historique achats
-
-**Séquence**:
-1. Email présentation vins reçus
-2. CTA rachat unité avec code -10%
-3. Si clic sans achat: relance J+3
-
-#### 3.2 Parcours Prévention Churn
-
-**Trigger**: J-10 fin abonnement
-**Séquence**:
-1. Email rappel valeur (J-10)
-2. Email incentive -10€ (J-7) si pas de renouvellement
-3. Email urgence (J-2) si toujours pas renouvelé
-
-#### 3.3 Parcours Post-Churn
-
-**Trigger**: Résiliation effective
-**Séquence**:
-1. Email questionnaire satisfaction (J+1)
-2. Collecte réponses → tag dans Klaviyo
-3. Segment "churned" pour réactivation future
-
-#### 3.4 Intégration Klaviyo
-
-**Option A**: n8n → Klaviyo API
-- n8n détecte événements
-- Déclenche flows Klaviyo
-
-**Option B**: Klaviyo natif (si données synchro)
-- Triggers basés sur propriétés profil
-- Flows 100% dans Klaviyo
-
-**Recommandation**: Option A (plus de contrôle, données Drupal)
-
-#### 3.5 Tâches Brief 3
-
-- [ ] 3.1.1 Définir structure données abonnés
-- [ ] 3.1.2 Créer segment abonnés actifs Klaviyo
-- [ ] 3.2.1 Créer template email cross-sell
-- [ ] 3.2.2 Créer workflow n8n cross-sell
-- [ ] 3.3.1 Créer template email prévention churn
-- [ ] 3.3.2 Créer workflow n8n prévention
-- [ ] 3.4.1 Créer template email questionnaire
-- [ ] 3.4.2 Créer workflow n8n post-churn
-- [ ] 3.5.1 Tester parcours complets
-- [ ] 3.5.2 Documenter triggers et conditions
+(Inchangé - après Brief 1 & 2)
 
 ---
 
-## Next Steps (Immediate)
+## Questions Ouvertes
 
-1. **Setup DDEV + Drupal 9 local** → Tester API
-2. **Créer compte n8n Cloud** → Configurer projet
-3. **Créer Google Sheet structure** → Base pour tests
-4. **Demander au client**: Grille tarifaire B2B + exemple export
-
----
-
-## Questions Ouvertes pour Client
-
-1. [ ] Grille tarifaire B2B exacte (prix, remises)
-2. [ ] Accès APIs Meta Ads / Google Ads (ou Supermetrics ?)
-3. [ ] Structure abonnements box (durées, prix)
-4. [ ] Raisons churn connues actuellement ?
-5. [ ] Templates emails existants à reprendre ?
+| # | Question | Status |
+|---|----------|--------|
+| 1 | ~~JSON:API activé?~~ | ✅ Oui |
+| 2 | ~~Structure API commandes?~~ | ✅ Confirmée |
+| 3 | Source données Amazon? | ⏳ À clarifier |
+| 4 | Accès Meta/Google Ads API? | ⏳ À obtenir |
+| 5 | Grille tarifaire B2B? | ⏳ À valider |
+| 6 | Timezone business pour `placed`? | ✅ Europe/Paris |
+| 7 | Table `order_items` nécessaire? | ✅ Non (V1) |
 
 ---
 
 ## Session Log
 
-### 2025-01-05
-- Défini stack: n8n Cloud + Drupal REST API
-- Choix API vs connexion BDD (portabilité Shopify)
-- Confirmé Drupal 9 (JSON:API natif)
-- Créé Memory Bank et plan détaillé
+### 2026-01-05 (Session)
+- ✅ Reçu CSV export commandes du client
+- ✅ Reçu accès BO admin
+- ✅ Testé JSON:API sur site client → FONCTIONNEL
+- ✅ Confirmé structure API (state, total_price, placed, etc.)
+- ✅ Extrait réel récupéré (include order_items + purchased_entity)
+- ✅ Validé sécurité (auth requise)
+- 🔄 Architecture simplifiée: API directe (pas de CSV intermédiaire)
+- ✅ Timezone business: Europe/Paris
+- ✅ Décision: pas de table `order_items` en V1 (KPI core uniquement)
+- ✅ Décision: travailler en local avant toute action en prod
+- ➡️ Prochaine étape: Créer compte n8n + premier workflow
