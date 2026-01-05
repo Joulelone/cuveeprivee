@@ -1,0 +1,128 @@
+# ===================
+# macOS
+# ===================
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+.Spotlight-V100
+.Trashes
+
+# ===================
+# IDE / Editors
+# ===================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ===================
+# Drupal 9
+# ===================
+
+# Ignore configuration files that may contain sensitive information
+sites/*/settings*.php
+sites/*/services*.yml
+!sites/*/default.settings.php
+!sites/*/default.services.yml
+
+# Ignore paths that contain user-generated content
+sites/*/files/
+sites/*/private/
+
+# Ignore vendor and dependencies (installed via Composer)
+vendor/
+web/core/
+web/modules/contrib/
+web/themes/contrib/
+web/profiles/contrib/
+web/libraries/
+
+# Ignore Drupal's default files
+web/sites/default/files/
+web/sites/simpletest/
+
+# Ignore Composer generated files
+composer.lock
+
+# ===================
+# Drupal 9 (local app/ docroot)
+# ===================
+drupal/app/vendor/
+drupal/app/web/core/
+drupal/app/web/modules/contrib/
+drupal/app/web/themes/contrib/
+drupal/app/web/profiles/contrib/
+drupal/app/web/libraries/
+drupal/app/web/sites/*/files/
+drupal/app/web/sites/*/private/
+drupal/app/web/sites/*/settings*.php
+drupal/app/web/sites/*/services*.yml
+!drupal/app/web/sites/default/default.settings.php
+!drupal/app/web/sites/default/default.services.yml
+!drupal/app/composer.lock
+
+# ===================
+# DDEV (Docker local dev)
+# ===================
+.ddev/.gitignore
+.ddev/db_snapshots/
+.ddev/import-db/
+.ddev/*.sql
+.ddev/*.sql.gz
+.ddev/sequelpro.spf
+.ddev/.webimageBuild/
+.ddev/.dbimageBuild/
+.ddev/.homeadditions/
+.ddev/.sshimageBuild/
+.ddev/docker-compose.*.yaml
+!.ddev/docker-compose.*.yaml.example
+.ddev/xhprof/
+.ddev/mutagen/
+
+# DDEV in drupal/ subdir
+drupal/.ddev/*
+!drupal/.ddev/config.yaml
+!drupal/.ddev/docker-compose.*.yaml.example
+
+# ===================
+# n8n (si exports locaux)
+# ===================
+n8n-exports/
+*.n8n.json
+
+# ===================
+# Environment & Secrets
+# ===================
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+credentials.json
+secrets/
+
+# ===================
+# Logs & Cache
+# ===================
+*.log
+logs/
+cache/
+tmp/
+
+# ===================
+# Build artifacts
+# ===================
+node_modules/
+dist/
+build/
+
+# ===================
+# Test data (fictif)
+# ===================
+test-data/
+*.csv.test
+
+# Client exports (PII)
+csv/
